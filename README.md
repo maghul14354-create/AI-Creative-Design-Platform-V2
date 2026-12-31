@@ -1,57 +1,39 @@
-# SHEEN APK
+# AI-Creative-Design-Platform-V2
 
-SHEEN APK is an early Flutter prototype for an Arabic-first creative design editor. It is the first application module intended to live inside the **AI-Creative-Design-Platform-V2** repository.
+An open-source project in development focused on AI-assisted creative design workflows and visual identity development.
 
-## Current capabilities
+## Application modules
 
-- Arabic-first home screen and navigation.
-- Light, dark, and system themes with selectable accent colors.
-- Create a canvas with custom dimensions and background presets.
-- Add, edit, move, duplicate, and delete text objects.
-- Change text color and size.
-- Optional design grid.
+### SHEEN APK
 
-## Not implemented yet
+SHEEN APK is the first mobile application module in this repository. It is an Arabic-first Flutter creative design editor prototype.
 
-- Persistent project storage and autosave.
-- Image import, cropping, and editing.
-- PNG/JPG/WebP export.
-- Layer panel, undo/redo, and history.
-- Advanced typography and 3D text.
-- AI provider integration and secure server-side key management.
+- Source: [apps/sheen_apk](apps/sheen_apk/)
+- App documentation: [apps/sheen_apk/README.md](apps/sheen_apk/README.md)
+- Current features: canvas creation, text objects, basic text styling, themes, and a design grid.
+- Planned features: project persistence, image editing, export, layers/history, and secure AI-assisted workflows.
 
-## Requirements
-
-- Flutter 3.22 or newer.
-- Dart 3.3 or newer (as constrained by `pubspec.yaml`).
-
-## Run locally
-
-```bash
-flutter pub get
-flutter analyze
-flutter test
-flutter run
-```
-
-## Build Android APK
-
-```bash
-flutter build apk --release
-```
-
-The APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
-
-## Repository integration
-
-Recommended location in the parent repository:
+## Repository structure
 
 ```text
-apps/sheen_apk/
+.
+├── apps/
+│   └── sheen_apk/
+│       ├── lib/
+│       ├── test/
+│       ├── pubspec.yaml
+│       └── README.md
+├── .github/
+│   └── workflows/
+│       └── sheen-apk.yml
+├── .gitignore
+└── README.md
 ```
 
-This keeps the Flutter application isolated while allowing the repository to grow into a multi-module AI creative platform.
+## Development status
 
-## Project status
+This repository is under active development. Features are documented as implemented only when they exist in the codebase. The SHEEN APK Flutter workflow runs dependency resolution, static analysis, tests, and an Android release build.
 
-Early prototype. The editor currently keeps projects and text elements in memory only; closing the app loses unsaved work. AI features and export are planned, not yet available.
+## Contributing
+
+Please open an issue to discuss substantial changes before submitting a pull request. Do not commit API keys, signing credentials, or other secrets.
