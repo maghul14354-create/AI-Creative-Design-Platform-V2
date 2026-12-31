@@ -7,3 +7,9 @@ build/
 android/.gradle/
 android/local.properties
 .idea/
+.vscode/
+*.jks
+*.keystore
+key.properties
+.env
+.env.*
