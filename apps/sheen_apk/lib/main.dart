@@ -1,4 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -309,7 +317,7 @@ class DesignProject {
         'width': width,
         'height': height,
         'background': background.toARGB32(),
-        'texts': texts.map((item) => item.toJson()).toList(),
+        'texts': texts.map((item) => item.toJson()).toList(),\n        'images': images.map((item) => item.toJson()).toList(),
       };
 
   factory DesignProject.fromJson(Map<String, dynamic> json) => DesignProject(
@@ -455,17 +463,133 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
-    _texts.addAll(widget.project.texts);
+    _texts.addAll(widget.project.texts);\n    _images.addAll(widget.project.images);
   }
 
   @override
   void dispose() {
-    widget.project.texts = List<CanvasText>.from(_texts);
+    widget.project.texts = List<CanvasText>.from(_texts);\n    widget.project.images = List<CanvasImage>.from(_images);
     super.dispose();
   }
   Color _textColor = const Color(0xFF202124);
   double _textSize = 32;
   bool _showGrid = false;
+
+  String _snapshot() => jsonEncode({
+    'texts': _texts.map((e) => e.toJson()).toList(),
+    'images': _images.map((e) => e.toJson()).toList(),
+  });
+
+  void _recordHistory() {
+    _undo.add(_snapshot());
+    if (_undo.length > 60) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  void _restore(String raw) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    setState(() {
+      _texts
+        ..clear()
+        ..addAll((data['texts'] as List<dynamic>).map((e) => CanvasText.fromJson(e as Map<String, dynamic>)));
+      _images
+        ..clear()
+        ..addAll((data['images'] as List<dynamic>).map((e) => CanvasImage.fromJson(e as Map<String, dynamic>)));
+      _selected = null;
+      widget.project.texts = List<CanvasText>.from(_texts);
+      widget.project.images = List<CanvasImage>.from(_images);
+    });
+  }
+
+  void _undoEdit() {
+    if (_undo.isEmpty) return;
+    _redo.add(_snapshot());
+    _restore(_undo.removeLast());
+  }
+
+  void _redoEdit() {
+    if (_redo.isEmpty) return;
+    _undo.add(_snapshot());
+    _restore(_redo.removeLast());
+  }
+
+  Future<void> _addImage() async {
+    final picked = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 100);
+    if (picked == null || !mounted) return;
+    final dir = await getApplicationDocumentsDirectory();
+    final folder = Directory('${dir.path}/sheen_media');
+    await folder.create(recursive: true);
+    final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+    final target = File('${folder.path}/${DateTime.now().microsecondsSinceEpoch}.$ext');
+    await File(picked.path).copy(target.path);
+    if (!mounted) return;
+    _recordHistory();
+    setState(() {
+      _images.add(CanvasImage(path: target.path, position: const Offset(40, 40)));
+    });
+  }
+
+  Future<void> _exportCanvas({required bool jpeg}) async {
+    try {
+      final boundary = _canvasKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) throw Exception('Canvas unavailable');
+      final ui.Image rendered = await boundary.toImage(pixelRatio: 1);
+      final data = await rendered.toByteData(format: ui.ImageByteFormat.png);
+      rendered.dispose();
+      if (data == null) throw Exception('Could not render image');
+      Uint8List bytes = data.buffer.asUint8List();
+      String extension = 'png';
+      if (jpeg) {
+        final decoded = img.decodePng(bytes);
+        if (decoded == null) throw Exception('Could not encode image');
+        bytes = Uint8List.fromList(img.encodeJpg(decoded, quality: 95));
+        extension = 'jpg';
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}/SHEEN_${DateTime.now().millisecondsSinceEpoch}.$extension');
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)], text: 'تصميم من SHEEN APK');
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر تصدير التصميم: $error')));
+    }
+  }
+
+  void _showLayers() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: 360,
+          child: ListView(
+            children: [
+              const ListTile(title: Text('طبقات التصميم', style: TextStyle(fontWeight: FontWeight.bold))),
+              ...List.generate(_images.length, (i) => ListTile(
+                leading: const Icon(Icons.image_outlined),
+                title: Text('صورة ${i + 1}'),
+                subtitle: Text(_images[i].path.split('/').last),
+                trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () {
+                  _recordHistory();
+                  setState(() => _images.removeAt(i));
+                  Navigator.pop(sheetContext);
+                }),
+              )),
+              ...List.generate(_texts.length, (i) => ListTile(
+                leading: const Icon(Icons.text_fields),
+                title: Text(_texts[i].text, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () {
+                  _recordHistory();
+                  setState(() => _texts.removeAt(i));
+                  Navigator.pop(sheetContext);
+                }),
+                onTap: () { setState(() => _selected = i); Navigator.pop(sheetContext); },
+              )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _addText() async {
     final controller = TextEditingController(text: 'اكتب نصك هنا');
@@ -504,7 +628,7 @@ class _EditorPageState extends State<EditorPage> {
       ),
     );
     controller.dispose();
-    if (value != null && value.isNotEmpty && mounted) setState(() => item.text = value);
+    if (value != null && value.isNotEmpty && mounted) { _recordHistory(); setState(() => item.text = value); }
   }
 
   @override
@@ -513,6 +637,17 @@ class _EditorPageState extends State<EditorPage> {
       appBar: AppBar(
         title: Text(widget.project.name),
         actions: [
+          IconButton(tooltip: 'تراجع', onPressed: _undoEdit, icon: const Icon(Icons.undo)),
+          IconButton(tooltip: 'إعادة', onPressed: _redoEdit, icon: const Icon(Icons.redo)),
+          IconButton(tooltip: 'تصدير PNG', onPressed: () => _exportCanvas(jpeg: false), icon: const Icon(Icons.download_outlined)),
+          PopupMenuButton<String>(
+            tooltip: 'تصدير JPG أو الطبقات',
+            onSelected: (v) { if (v == 'jpg') _exportCanvas(jpeg: true); if (v == 'layers') _showLayers(); },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'jpg', child: Text('تصدير JPG')),
+              PopupMenuItem(value: 'layers', child: Text('إدارة الطبقات')),
+            ],
+          ),
           IconButton(tooltip: 'الشبكة', onPressed: () => setState(() => _showGrid = !_showGrid), icon: Icon(_showGrid ? Icons.grid_on : Icons.grid_off)),
           IconButton(
             tooltip: 'حفظ',
@@ -554,6 +689,22 @@ class _EditorPageState extends State<EditorPage> {
                     children: [
                       if (_showGrid)
                         Positioned.fill(child: CustomPaint(painter: GridPainter())),
+                      for (int i = 0; i < _images.length; i++)
+                        Positioned(
+                          left: _images[i].position.dx * fit,
+                          top: _images[i].position.dy * fit,
+                          child: GestureDetector(
+                            onPanStart: (_) => _recordHistory(),
+                            onPanUpdate: (details) => setState(() {
+                              _images[i].position = Offset(
+                                (_images[i].position.dx + details.delta.dx / fit).clamp(0, widget.project.width.toDouble() - 10).toDouble(),
+                                (_images[i].position.dy + details.delta.dy / fit).clamp(0, widget.project.height.toDouble() - 10).toDouble(),
+                              );
+                            }),
+                            child: Image.file(File(_images[i].path), width: _images[i].width * fit, fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+                          ),
+                        ),
                       for (int i = 0; i < _texts.length; i++)
                         Positioned(
                           left: _texts[i].position.dx * fit,
@@ -587,12 +738,12 @@ class _EditorPageState extends State<EditorPage> {
               padding: const EdgeInsets.all(10),
               child: Row(
                 children: [
-                  _tool(Icons.text_fields, 'إضافة نص', _addText),
+                  _tool(Icons.text_fields, 'إضافة نص', _addText),\n                  _tool(Icons.add_photo_alternate_outlined, 'إضافة صورة', _addImage),
                   _tool(Icons.edit_outlined, 'تعديل النص', _editSelectedText),
                   _tool(Icons.palette_outlined, 'لون النص', _pickTextColor),
                   _tool(Icons.format_size, 'حجم النص', _pickTextSize),
                   _tool(Icons.copy_outlined, 'نسخ', _duplicateSelected),
-                  _tool(Icons.delete_outline, 'حذف', _deleteSelected),
+                  _tool(Icons.delete_outline, 'حذف', _deleteSelected),\n                  _tool(Icons.layers_outlined, 'الطبقات', _showLayers),
                 ],
               ),
             ),
