@@ -140,7 +140,7 @@ class _SheenHomePageState extends State<SheenHomePage> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [widget.accent, widget.accent.withOpacity(0.72)],
+              colors: [widget.accent, widget.accent.withValues(alpha: 0.72)],
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
             ),
@@ -293,7 +293,7 @@ class _NewProjectDialogState extends State<NewProjectDialog> {
               Expanded(child: TextField(controller: _height, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الارتفاع (px)'))),
             ]),
             const SizedBox(height: 14),
-            Align(alignment: Alignment.centerRight, child: Text('لون الخلفية')),
+            Align(alignment: Alignment.centerRight, child: const Text('لون الخلفية')),
             const SizedBox(height: 8),
             Wrap(spacing: 10, children: [
               _colorDot(Colors.white),
@@ -625,8 +625,8 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
             const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.palette_outlined),
+            const ListTile(
+              leading: Icon(Icons.palette_outlined),
               title: const Text('اللون الأساسي'),
               subtitle: const Text('اختر لون هوية SHEEN'),
             ),
