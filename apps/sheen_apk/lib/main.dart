@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material_ui.dart';
 
 void main() => runApp(const SheenApp());
 
@@ -140,7 +140,7 @@ class _SheenHomePageState extends State<SheenHomePage> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [widget.accent, widget.accent.withOpacity(0.72)],
+              colors: [widget.accent, widget.accent.withValues(alpha: 0.72)],
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
             ),
