@@ -32,6 +32,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name sheen_apk --org com.sheencreative .
+
       - name: Get dependencies
         run: flutter pub get
 
