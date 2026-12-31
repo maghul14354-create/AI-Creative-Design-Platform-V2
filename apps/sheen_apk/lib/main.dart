@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const SheenApp());
 
@@ -60,8 +63,43 @@ class SheenHomePage extends StatefulWidget {
 }
 
 class _SheenHomePageState extends State<SheenHomePage> {
+  static const _storageKey = 'sheen_projects_v1';
   final List<DesignProject> _projects = [];
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProjects();
+  }
+
+  Future<void> _loadProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final restored = decoded
+          .map((item) => DesignProject.fromJson(item as Map<String, dynamic>))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _projects
+          ..clear()
+          ..addAll(restored);
+      });
+    } catch (_) {
+      // Keep the app usable if an older or damaged local project record exists.
+    }
+  }
+
+  Future<void> _saveProjects() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(_projects.map((project) => project.toJson()).toList()),
+    );
+  }
 
   Future<void> _newProject() async {
     final result = await showDialog<DesignProject>(
@@ -70,16 +108,19 @@ class _SheenHomePageState extends State<SheenHomePage> {
     );
     if (result == null || !mounted) return;
     setState(() => _projects.insert(0, result));
+    await _saveProjects();
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EditorPage(project: result),
     ));
+    await _saveProjects();
     if (mounted) setState(() {});
   }
 
-  void _openProject(DesignProject project) {
-    Navigator.of(context).push(MaterialPageRoute(
+  Future<void> _openProject(DesignProject project) async {
+    await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => EditorPage(project: project),
     ));
+    await _saveProjects();
   }
 
   @override
@@ -249,11 +290,38 @@ class _SheenHomePageState extends State<SheenHomePage> {
 }
 
 class DesignProject {
-  DesignProject({required this.name, required this.width, required this.height, required this.background});
+  DesignProject({
+    required this.name,
+    required this.width,
+    required this.height,
+    required this.background,
+    List<CanvasText>? texts,
+  }) : texts = texts ?? [];
+
   final String name;
   final int width;
   final int height;
   final Color background;
+  List<CanvasText> texts;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'width': width,
+        'height': height,
+        'background': background.toARGB32(),
+        'texts': texts.map((item) => item.toJson()).toList(),
+      };
+
+  factory DesignProject.fromJson(Map<String, dynamic> json) => DesignProject(
+        name: json['name'] as String? ?? 'تصميم مستعاد',
+        width: (json['width'] as num?)?.toInt() ?? 1080,
+        height: (json['height'] as num?)?.toInt() ?? 1080,
+        background: Color((json['background'] as num?)?.toInt() ?? 0xFFFFFFFF),
+        texts: (json['texts'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(CanvasText.fromJson)
+            .toList(),
+      );
 }
 
 class NewProjectDialog extends StatefulWidget {
@@ -360,11 +428,41 @@ class CanvasText {
   Color color;
   double size;
   Offset position;
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
+        'color': color.toARGB32(),
+        'size': size,
+        'x': position.dx,
+        'y': position.dy,
+      };
+
+  factory CanvasText.fromJson(Map<String, dynamic> json) => CanvasText(
+        text: json['text'] as String? ?? '',
+        color: Color((json['color'] as num?)?.toInt() ?? 0xFF202124),
+        size: (json['size'] as num?)?.toDouble() ?? 32,
+        position: Offset(
+          (json['x'] as num?)?.toDouble() ?? 30,
+          (json['y'] as num?)?.toDouble() ?? 30,
+        ),
+      );
 }
 
 class _EditorPageState extends State<EditorPage> {
   final List<CanvasText> _texts = [];
   int? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _texts.addAll(widget.project.texts);
+  }
+
+  @override
+  void dispose() {
+    widget.project.texts = List<CanvasText>.from(_texts);
+    super.dispose();
+  }
   Color _textColor = const Color(0xFF202124);
   double _textSize = 32;
   bool _showGrid = false;
@@ -416,7 +514,16 @@ class _EditorPageState extends State<EditorPage> {
         title: Text(widget.project.name),
         actions: [
           IconButton(tooltip: 'الشبكة', onPressed: () => setState(() => _showGrid = !_showGrid), icon: Icon(_showGrid ? Icons.grid_on : Icons.grid_off)),
-          IconButton(tooltip: 'حفظ', onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذه النسخة لا تحفظ المشاريع على الجهاز بعد. سنضيف الحفظ في المرحلة التالية.'))), icon: const Icon(Icons.save_outlined)),
+          IconButton(
+            tooltip: 'حفظ',
+            onPressed: () {
+              widget.project.texts = List<CanvasText>.from(_texts);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تم حفظ تغييرات المشروع عند العودة إلى قائمة المشاريع.')),
+              );
+            },
+            icon: const Icon(Icons.save_outlined),
+          ),
         ],
       ),
       body: Column(
